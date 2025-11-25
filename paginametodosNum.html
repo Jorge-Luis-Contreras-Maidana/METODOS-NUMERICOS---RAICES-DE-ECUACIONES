@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solucionador de Métodos Numéricos</title>
+    <!-- Importamos math.js para procesar las ecuaciones y derivadas simbólicas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --secondary: #1e40af;
+            --bg: #f8fafc;
+            --text: #1e293b;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1 { text-align: center; color: var(--primary); }
+        
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .form-group { display: flex; flex-direction: column; }
+        label { font-weight: bold; margin-bottom: 5px; font-size: 0.9rem; }
+        
+        input, select {
+            padding: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+            font-size: 1rem;
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: bold;
+            width: 100%;
+            transition: background 0.3s;
+        }
+        button:hover { background-color: var(--secondary); }
+
+        .result-box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            display: none;
+        }
+        .success { background-color: #dcfce7; color: #166534; border: 1px solid #86efac; }
+        .error { background-color: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            font-size: 0.9rem;
+        }
+        th, td {
+            border: 1px solid #e2e8f0;
+            padding: 8px;
+            text-align: center;
+        }
+        th { background-color: var(--primary); color: white; }
+        tr:nth-child(even) { background-color: #f1f5f9; }
+
+        .hidden { display: none; }
+        
+        .hint { font-size: 0.8rem; color: #64748b; margin-top: 2px; }
+    </style>
+</head>
+<body>
+
+    <h1>🧮 Calculadora de Métodos Numéricos</h1>
+
+    <div class="container">
+        <div class="form-grid">
+            <div class="form-group" style="grid-column: span 2;">
+                <label for="equation">Función f(x) = 0</label>
+                <input type="text" id="equation" placeholder="Ej: x^3 - exp(0.8*x) - 20" value="x^3 - e^(0.8*x) - 20">
+                <span class="hint">Usa sintaxis JS/Math: <code>x^2</code>, <code>sin(x)</code>, <code>exp(x)</code>, <code>log(x)</code>.</span>
+            </div>
+
+            <div class="form-group">
+                <label for="method">Método</label>
+                <select id="method" onchange="toggleInputs()">
+                    <option value="biseccion">Bisección</option>
+                    <option value="newton">Newton-Raphson</option>
+                    <option value="secante">Secante</option>
+                    <option value="falsaPos">Falsa Posición</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="tolerance">Tolerancia</label>
+                <input type="number" id="tolerance" value="0.00001" step="0.00001">
+            </div>
+
+            <!-- Inputs dinámicos -->
+            <div class="form-group" id="input-a">
+                <label for="val_a">Límite Inferior (a)</label>
+                <input type="number" id="val_a" value="2">
+            </div>
+            <div class="form-group" id="input-b">
+                <label for="val_b">Límite Superior (b)</label>
+                <input type="number" id="val_b" value="4">
+            </div>
+            <div class="form-group hidden" id="input-x0">
+                <label for="val_x0">Valor Inicial (x0)</label>
+                <input type="number" id="val_x0" value="3">
+            </div>
+            <div class="form-group hidden" id="input-x1">
+                <label for="val_x1">Segundo Valor (x1)</label>
+                <input type="number" id="val_x1" value="4">
+            </div>
+        </div>
+
+        <button onclick="calcular()">Resolver Ecuación</button>
+
+        <div id="statusMsg" class="result-box"></div>
+
+        <div style="overflow-x: auto;">
+            <table id="resultTable" class="hidden">
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Configurar inputs según el método seleccionado
+        function toggleInputs() {
+            const method = document.getElementById('method').value;
+            const divA = document.getElementById('input-a');
+            const divB = document.getElementById('input-b');
+            const divX0 = document.getElementById('input-x0');
+            const divX1 = document.getElementById('input-x1');
+
+            // Ocultar todo primero
+            divA.classList.add('hidden');
+            divB.classList.add('hidden');
+            divX0.classList.add('hidden');
+            divX1.classList.add('hidden');
+
+            if (method === 'biseccion' || method === 'falsaPos') {
+                divA.classList.remove('hidden');
+                divB.classList.remove('hidden');
+            } else if (method === 'newton') {
+                divX0.classList.remove('hidden');
+            } else if (method === 'secante') {
+                divX0.classList.remove('hidden');
+                divX1.classList.remove('hidden');
+            }
+        }
+
+        // Función principal de cálculo
+        function calcular() {
+            const eqStr = document.getElementById('equation').value;
+            const method = document.getElementById('method').value;
+            const tol = parseFloat(document.getElementById('tolerance').value);
+            const statusBox = document.getElementById('statusMsg');
+            const table = document.getElementById('resultTable');
+            const thead = document.getElementById('tableHead');
+            const tbody = document.getElementById('tableBody');
+
+            // Limpiar resultados anteriores
+            statusBox.style.display = 'none';
+            statusBox.className = 'result-box';
+            table.classList.add('hidden');
+            tbody.innerHTML = '';
+            thead.innerHTML = '';
+
+            try {
+                // Compilar la función con math.js
+                // Reemplazar 'e^' por 'exp' para evitar errores comunes de usuario
+                const cleanEq = eqStr.replace(/e\^/g, 'exp');
+                const node = math.parse(cleanEq);
+                const code = node.compile();
+                const f = (x) => code.evaluate({x: x});
+
+                let results = [];
+                let headers = [];
+                let root = null;
+
+                // Ejecutar el algoritmo seleccionado
+                if (method === 'biseccion') {
+                    let a = parseFloat(document.getElementById('val_a').value);
+                    let b = parseFloat(document.getElementById('val_b').value);
+                    headers = ['Iter', 'a', 'b', 'c (Raíz)', 'f(a)', 'f(b)', 'f(c)'];
+                    
+                    if (f(a) * f(b) >= 0) throw new Error("El intervalo no encierra una raíz (f(a) y f(b) tienen el mismo signo).");
+
+                    let iter = 0;
+                    let c = a;
+                    while ((b - a) / 2 > tol && iter < 100) {
+                        iter++;
+                        c = (a + b) / 2;
+                        let fa = f(a);
+                        let fb = f(b);
+                        let fc = f(c);
+                        
+                        results.push([iter, a, b, c, fa, fb, fc]);
+
+                        if (fc === 0) break;
+                        if (fa * fc < 0) b = c;
+                        else a = c;
+                    }
+                    root = c;
+
+                } else if (method === 'newton') {
+                    let x = parseFloat(document.getElementById('val_x0').value);
+                    headers = ['Iter', 'x_i', 'f(x)', "f'(x)", 'Error |f(x)|'];
+                    
+                    // Calcular derivada simbólica automáticamente
+                    const derivative = math.derivative(node, 'x');
+                    const dfCode = derivative.compile();
+                    const df = (x) => dfCode.evaluate({x: x});
+
+                    let iter = 0;
+                    let error = tol + 1;
+                    
+                    while (error > tol && iter < 100) {
+                        let fx = f(x);
+                        let dfx = df(x);
+                        if (dfx === 0) throw new Error("Derivada cero encontrada. El método falla.");
+                        
+                        // Guardar datos previos
+                        error = Math.abs(fx);
+                        results.push([iter, x, fx, dfx, error]);
+
+                        if (error < tol) break;
+
+                        x = x - fx / dfx;
+                        iter++;
+                    }
+                    root = x;
+
+                } else if (method === 'secante') {
+                    let x0 = parseFloat(document.getElementById('val_x0').value);
+                    let x1 = parseFloat(document.getElementById('val_x1').value);
+                    headers = ['Iter', 'x_i', 'f(x)', 'Error'];
+                    
+                    let iter = 0;
+                    let error = tol + 1;
+
+                    // Agregar iteraciones iniciales
+                    results.push([0, x0, f(x0), '-']);
+                    results.push([1, x1, f(x1), Math.abs(x1-x0)]);
+
+                    while (error > tol && iter < 100) {
+                        iter++;
+                        let fx0 = f(x0);
+                        let fx1 = f(x1);
+                        
+                        if (fx1 - fx0 === 0) throw new Error("División por cero en la secante.");
+                        
+                        let x_new = x1 - (fx1 * (x0 - x1)) / (fx0 - fx1);
+                        error = Math.abs(x_new - x1);
+                        
+                        x0 = x1;
+                        x1 = x_new;
+                        
+                        results.push([iter + 1, x1, f(x1), error]);
+                    }
+                    root = x1;
+                } else if (method === 'falsaPos') {
+                    // Similar a bisección pero con fórmula de secante
+                    let a = parseFloat(document.getElementById('val_a').value);
+                    let b = parseFloat(document.getElementById('val_b').value);
+                    headers = ['Iter', 'a', 'b', 'c (Raíz)', 'f(a)', 'f(b)', 'f(c)'];
+
+                    if (f(a) * f(b) >= 0) throw new Error("El intervalo no es válido.");
+
+                    let iter = 0;
+                    let c = a;
+                    let error = tol + 1;
+
+                    while (error > tol && iter < 100) {
+                        iter++;
+                        let fa = f(a);
+                        let fb = f(b);
+                        // Fórmula Falsa Posición
+                        let c_old = c;
+                        c = b - (fb * (a - b)) / (fa - fb);
+                        let fc = f(c);
+
+                        error = Math.abs(fc); // Usamos f(c) como error aprox o |c_new - c_old|
+                        
+                        results.push([iter, a, b, c, fa, fb, fc]);
+
+                        if (fc === 0) break;
+                        if (fa * fc < 0) b = c;
+                        else a = c;
+                    }
+                    root = c;
+                }
+
+                // Mostrar Éxito
+                statusBox.textContent = `✅ Raíz encontrada: ${root.toFixed(6)}`;
+                statusBox.classList.add('success');
+                statusBox.style.display = 'block';
+
+                // Generar Tabla HTML
+                let headerRow = '<tr>';
+                headers.forEach(h => headerRow += `<th>${h}</th>`);
+                headerRow += '</tr>';
+                thead.innerHTML = headerRow;
+
+                results.forEach(row => {
+                    let tr = document.createElement('tr');
+                    row.forEach(cell => {
+                        let td = document.createElement('td');
+                        if (typeof cell === 'number') td.textContent = cell.toFixed(6);
+                        else td.textContent = cell;
+                        tr.appendChild(td);
+                    });
+                    tbody.appendChild(tr);
+                });
+                table.classList.remove('hidden');
+
+            } catch (err) {
+                // Mostrar Error
+                statusBox.textContent = `❌ Error: ${err.message}`;
+                statusBox.classList.add('error');
+                statusBox.style.display = 'block';
+                console.error(err);
+            }
+        }
+
+        // Inicializar
+        toggleInputs();
+    </script>
+</body>
+</html>
